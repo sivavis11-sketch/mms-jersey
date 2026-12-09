@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Logo, Tag } from "@/components/brand";
 import { SizeGuideTable } from "@/components/size-guide";
 import { supabase } from "@/integrations/supabase/client";
-import type { AdminPlayer, JerseySettings } from "@/integrations/supabase/types";
+import type { CoachPlayer, JerseySettings } from "@/integrations/supabase/types";
 import { gradeLabel, guideFor, initials, sizeForChest } from "@/lib/jersey";
 
 export const Route = createFileRoute("/measure")({
@@ -15,44 +15,91 @@ export const Route = createFileRoute("/measure")({
 
 const STEP = 0.5;
 const QUEUE_SHOWN = 8;
+const PIN_KEY = "mms-coach-pin";
 
-/** A phone screen for the coach: measure each player's chest and save the jersey size. */
+function storedPin() {
+  try {
+    return sessionStorage.getItem(PIN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * A phone screen for the coach, opened with the coach PIN: measure each player's chest (the
+ * jersey size follows from the size chart) and set the jersey number and name to print.
+ */
 function MeasurePage() {
   const [ready, setReady] = useState(false);
-  const [admin, setAdmin] = useState(false);
-  const [players, setPlayers] = useState<AdminPlayer[]>([]);
+  const [pin, setPin] = useState("");
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
+  const [players, setPlayers] = useState<CoachPlayer[]>([]);
   const [settings, setSettings] = useState<JerseySettings | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [chest, setChest] = useState("");
+  const [number, setNumber] = useState("");
+  const [print, setPrint] = useState("");
   const [search, setSearch] = useState("");
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
-  const [done, setDone] = useState<{ id: string; name: string; chest: number; size: string }[]>([]);
+  const [done, setDone] = useState<
+    { id: string; name: string; chest: number; size: string; number: number | null }[]
+  >([]);
   const [saving, setSaving] = useState(false);
   const [savedName, setSavedName] = useState<string | null>(null);
 
-  useEffect(() => {
-    void (async () => {
-      const { data } = await supabase.auth.getSession();
-      if (data.session) {
-        const { data: ok } = await supabase.rpc("jersey_is_admin");
-        if (ok === true) {
-          setAdmin(true);
-          const [p, s] = await Promise.all([
-            supabase.rpc("jersey_admin_list_players"),
-            supabase.rpc("jersey_get_settings"),
-          ]);
-          if (p.error || s.error) setError((p.error ?? s.error)!.message);
-          setPlayers(p.data ?? []);
-          if (s.data) setSettings(s.data);
-        }
+  async function unlock(tryPin: string) {
+    setPinError(null);
+    const { data: state, error: pinErr } = await supabase.rpc("jersey_coach_check_pin", {
+      p_pin: tryPin,
+    });
+    if (pinErr || state !== "ok") {
+      try {
+        sessionStorage.removeItem(PIN_KEY);
+      } catch {
+        /* private mode */
       }
+      setPinError(
+        state === "locked"
+          ? "Too many wrong PINs. Please wait 10 minutes."
+          : pinErr
+            ? pinErr.message
+            : "Wrong PIN",
+      );
       setReady(true);
-    })();
+      return;
+    }
+    const [p, s] = await Promise.all([
+      supabase.rpc("jersey_coach_list_players", { p_pin: tryPin }),
+      supabase.rpc("jersey_get_settings"),
+    ]);
+    if (p.error || s.error) setError((p.error ?? s.error)!.message);
+    setPlayers(p.data ?? []);
+    if (s.data) setSettings(s.data);
+    try {
+      sessionStorage.setItem(PIN_KEY, tryPin);
+    } catch {
+      /* private mode */
+    }
+    setPin(tryPin);
+    setUnlocked(true);
+    setReady(true);
+  }
+
+  useEffect(() => {
+    const saved = storedPin();
+    if (saved) void unlock(saved);
+    else setReady(true);
   }, []);
 
-  const team = useMemo(() => players.filter((p) => p.is_active && p.is_football), [players]);
+  // The cup teams (or football players): those who need a jersey and have no size yet come first.
+  const team = useMemo(
+    () => players.filter((p) => p.is_active && (p.team || p.is_football) && !p.has_jersey),
+    [players],
+  );
   const measured = team.filter((p) => p.jersey_size).length;
   const queue = team.filter((p) => !p.jersey_size && !skipped.has(p.id));
   const current = players.find((p) => p.id === currentId) ?? queue[0] ?? null;
@@ -60,6 +107,8 @@ function MeasurePage() {
   // Show the chosen player's saved chest size when they change.
   useEffect(() => {
     setChest(current?.chest_in != null ? String(Number(current.chest_in)) : "");
+    setNumber(current?.jersey_number != null ? String(current.jersey_number) : "");
+    setPrint(current?.print_name ?? "");
   }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = search.trim().toLowerCase();
@@ -83,6 +132,18 @@ function MeasurePage() {
   const chestOk = chest !== "" && chestNum >= 5 && chestNum <= 40;
   const size = chestOk ? sizeForChest(chart, chestNum) : null;
   const guide = guideFor(size);
+  const numberVal = number === "" ? null : Number(number);
+  // Another player in the same team already wearing this number.
+  const clash =
+    current?.team && numberVal != null
+      ? players.find(
+          (p) =>
+            p.id !== current.id &&
+            p.is_active &&
+            p.team === current.team &&
+            p.jersey_number === numberVal,
+        )
+      : undefined;
 
   function pick(id: string) {
     setCurrentId(id);
@@ -102,28 +163,48 @@ function MeasurePage() {
   }
 
   async function saveAndNext() {
-    if (!current || !chestOk || !size || saving) return;
+    if (!current || !chestOk || !size || saving || clash) return;
     setSaving(true);
     setError(null);
-    const { data, error: rpcError } = await supabase.rpc("jersey_admin_set_chest", {
+    const { data, error: rpcError } = await supabase.rpc("jersey_coach_save_player", {
+      p_pin: pin,
       p_id: current.id,
       p_chest_in: chestNum,
+      p_jersey_number: numberVal,
+      p_print_name: print.trim() || null,
     });
     setSaving(false);
-    if (rpcError || !data) {
-      setError(rpcError?.message ?? "Not saved. Please try again.");
+    if (rpcError || !data || data.error) {
+      setError(rpcError?.message ?? data?.error ?? "Not saved. Please try again.");
       return;
     }
     setPlayers((rows) =>
       rows.map((r) =>
-        r.id === current.id ? { ...r, chest_in: data.chest_in, jersey_size: data.jersey_size } : r,
+        r.id === current.id
+          ? {
+              ...r,
+              chest_in: data.chest_in ?? null,
+              jersey_size: data.jersey_size ?? null,
+              jersey_number: data.jersey_number ?? null,
+              print_name: data.print_name ?? null,
+            }
+          : r,
       ),
     );
     setDone((d) => [
-      { id: current.id, name: current.full_name, chest: chestNum, size: data.jersey_size ?? size },
+      {
+        id: current.id,
+        name: current.full_name,
+        chest: chestNum,
+        size: data.jersey_size ?? size,
+        number: data.jersey_number ?? null,
+      },
       ...d.filter((x) => x.id !== current.id),
     ]);
-    setSavedName(`${current.full_name} · size ${data.jersey_size ?? size}`);
+    setSavedName(
+      `${current.full_name} · size ${data.jersey_size ?? size}` +
+        (data.jersey_number != null ? ` · No. ${data.jersey_number}` : ""),
+    );
     nextAfter(current.id);
   }
 
@@ -137,21 +218,37 @@ function MeasurePage() {
   if (!ready)
     return (
       <Frame>
-        <p className="py-24 text-center text-ink-2">Checking admin access…</p>
+        <p className="py-24 text-center text-ink-2">Opening…</p>
       </Frame>
     );
-  if (!admin)
+  if (!unlocked)
     return (
       <Frame>
-        <div className="card mt-8 grid gap-4">
-          <h1 className="h-md">Log in first</h1>
-          <p className="text-sm text-ink-2">
-            The measuring screen is for the coach. Log in on the Admin page, then come back here.
-          </p>
-          <Link to="/admin" className="pill">
-            Go to Admin login
-          </Link>
-        </div>
+        <form
+          className="card mx-auto mt-8 grid max-w-sm gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (pinInput) void unlock(pinInput);
+          }}
+        >
+          <h1 className="h-md">Coach</h1>
+          <p className="text-sm text-ink-2">Enter the coach PIN to measure players.</p>
+          <input
+            aria-label="Coach PIN"
+            value={pinInput}
+            onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 8))}
+            inputMode="numeric"
+            type="password"
+            autoComplete="off"
+            autoFocus
+            placeholder="PIN"
+            className="h-16 w-full rounded-xl border-2 border-brand bg-ink text-center font-display text-4xl tracking-[0.4em] focus:outline-none"
+          />
+          {pinError && <p className="text-sm text-bad">{pinError}</p>}
+          <button type="submit" disabled={!pinInput} className="pill py-4 text-base">
+            Open
+          </button>
+        </form>
       </Frame>
     );
 
@@ -169,7 +266,7 @@ function MeasurePage() {
           style={{ width: `${team.length ? (measured / team.length) * 100 : 0}%` }}
         />
       </div>
-      <p className="mt-1.5 text-xs text-ink-3">Football players with a size</p>
+      <p className="mt-1.5 text-xs text-ink-3">Team players needing a jersey, with a size</p>
 
       <label className="relative mt-5 block">
         <span className="sr-only">Search a player</span>
@@ -204,7 +301,7 @@ function MeasurePage() {
         </p>
       )}
 
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         {current ? (
           <div className="card grid gap-4">
             <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-3">
@@ -215,7 +312,7 @@ function MeasurePage() {
                 <b className="block truncate text-[17px]">{current.full_name}</b>
                 <span className="text-xs text-ink-3">
                   Adm. {current.admission_no ?? "—"} · {gradeLabel(current.class_name)}
-                  {current.is_football ? " · Football" : ""}
+                  {current.team ? ` · ${current.team}` : current.is_football ? " · Football" : ""}
                 </span>
               </span>
             </div>
@@ -270,9 +367,47 @@ function MeasurePage() {
               </span>
             </div>
 
+            <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-2">
+              <label className="grid gap-1.5">
+                <span className="label text-ink-2">Number</span>
+                <input
+                  value={number}
+                  onChange={(e) => setNumber(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                  inputMode="numeric"
+                  placeholder="0–99"
+                  className={`h-14 w-full rounded-xl border-2 bg-ink text-center font-display text-3xl focus:outline-none ${
+                    clash ? "border-bad" : "border-line focus:border-brand"
+                  }`}
+                />
+              </label>
+              <label className="grid gap-1.5">
+                <span className="label text-ink-2">Name to print</span>
+                <input
+                  value={print}
+                  onChange={(e) =>
+                    setPrint(
+                      e.target.value
+                        .toUpperCase()
+                        .replace(/[^A-Z .'-]/g, "")
+                        .slice(0, 12),
+                    )
+                  }
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  placeholder={current.full_name.split(" ")[0]?.slice(0, 12)}
+                  className="h-14 w-full rounded-xl border-2 border-line bg-ink px-3 font-display text-2xl tracking-wide focus:border-brand focus:outline-none"
+                />
+              </label>
+            </div>
+            {clash && (
+              <p className="-mt-2 text-xs text-bad">
+                No. {numberVal} is already taken in {current.team} by {clash.full_name}.
+              </p>
+            )}
+
             <button
               type="button"
-              disabled={!size || saving}
+              disabled={!size || saving || !!clash}
               onClick={() => void saveAndNext()}
               className="pill py-4 text-base"
             >
@@ -304,7 +439,7 @@ function MeasurePage() {
             )}
           </div>
         )}
-        <aside className="rounded-xl border border-line bg-panel p-4 sm:p-5">
+        <aside className="overflow-x-auto rounded-xl border border-line bg-panel p-4 sm:p-5">
           <h2 className="label mb-3 text-brand">Size guide</h2>
           <SizeGuideTable highlight={size} />
         </aside>
@@ -344,7 +479,9 @@ function MeasurePage() {
               >
                 <span>
                   <b className="block text-sm">{d.name}</b>
-                  <span className="text-xs text-ink-3">{d.chest} in</span>
+                  <span className="text-xs text-ink-3">
+                    {d.chest} in{d.number != null ? ` · No. ${d.number}` : ""}
+                  </span>
                 </span>
                 <Tag tone="ok">Size {d.size}</Tag>
               </button>
@@ -367,7 +504,7 @@ function PlayerRow({
   onClick,
   tag,
 }: {
-  player: AdminPlayer;
+  player: CoachPlayer;
   onClick: () => void;
   tag?: ReactNode;
 }) {
@@ -381,10 +518,14 @@ function PlayerRow({
         <b className="block truncate text-sm">{player.full_name}</b>
         <span className="text-xs text-ink-3">
           {player.admission_no ?? "—"} · {gradeLabel(player.class_name)}
+          {player.team ? ` · ${player.team}` : ""}
+          {player.jersey_number != null ? ` · No. ${player.jersey_number}` : ""}
         </span>
       </span>
       {tag ??
-        (player.jersey_size ? (
+        (player.has_jersey ? (
+          <Tag tone="info">Has jersey</Tag>
+        ) : player.jersey_size ? (
           <Tag tone="ok">Size {player.jersey_size}</Tag>
         ) : (
           <Tag tone="plain">No size</Tag>
