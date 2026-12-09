@@ -501,9 +501,23 @@ function MeasurePage() {
       )}
 
       <p className="mt-6 pb-12 text-center text-xs text-ink-3">
-        <Link to="/admin" className="underline">
-          Back to Admin
-        </Link>
+        <button
+          type="button"
+          className="underline"
+          onClick={() => {
+            try {
+              sessionStorage.removeItem(PIN_KEY);
+            } catch {
+              /* private mode */
+            }
+            setUnlocked(false);
+            setPin("");
+            setPinInput("");
+            setPlayers([]);
+          }}
+        >
+          Log out
+        </button>
       </p>
     </Frame>
   );
@@ -550,8 +564,8 @@ function Frame({ children }: { children: ReactNode }) {
       <header className="band border-b border-white/8 bg-ink/80">
         <div className="inner flex min-h-16 items-center justify-between gap-4 py-3">
           <Logo />
-          <Link to="/admin" className="label text-ink-2 hover:text-brand">
-            Admin
+          <Link to="/" className="label text-ink-2 hover:text-brand">
+            Parents' site
           </Link>
         </div>
       </header>

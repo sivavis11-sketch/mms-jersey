@@ -152,8 +152,8 @@ export function SiteHeader({ right }: { right?: ReactNode }) {
               <Link to="/status" className={headerLink}>
                 My orders
               </Link>
-              <Link to="/admin" className={`${headerLink} max-sm:hidden`}>
-                Admin
+              <Link to="/measure" className={headerLink}>
+                Coach login
               </Link>
             </>
           )}
@@ -181,10 +181,10 @@ export function SiteFooter({ cta }: { cta?: ReactNode }) {
             © {new Date().getFullYear()} MMS Jersey · Season Order Portal
           </div>
           <Link
-            to="/admin"
+            to="/measure"
             className="font-condensed text-xs tracking-[0.2em] text-ink-2 uppercase hover:text-brand"
           >
-            Admin
+            Coach login
           </Link>
         </div>
       </div>
