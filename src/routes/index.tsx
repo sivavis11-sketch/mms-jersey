@@ -130,7 +130,7 @@ function Landing() {
                 [
                   "03",
                   "Pay",
-                  `Pay ${price} by UPI, QR or bank, upload the screenshot and you're done.`,
+                  "Pay by UPI, QR or bank, upload the screenshot and see Payment successful.",
                 ],
               ].map(([num, title, copy]) => (
                 <li key={num} className="rounded-xl border border-line bg-panel p-5">
