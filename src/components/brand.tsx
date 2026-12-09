@@ -146,7 +146,7 @@ export function SiteHeader({ right }: { right?: ReactNode }) {
     <header className="band border-b border-white/8 bg-ink/80">
       <div className="inner flex min-h-16 flex-wrap items-center justify-between gap-3 py-3">
         <Logo />
-        <nav className="flex items-center gap-2">
+        <nav className="flex flex-wrap items-center gap-2">
           {right ?? (
             <>
               <Link to="/status" className={headerLink}>

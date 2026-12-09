@@ -51,14 +51,20 @@ function Landing() {
           <>
             <Link
               to="/status"
-              className="inline-flex rounded-md border border-white/15 px-4 py-2.5 font-condensed text-xs tracking-[0.18em] text-ink-2 uppercase transition-colors hover:border-brand hover:text-brand"
+              className="inline-flex rounded-md border border-white/15 px-3 py-2.5 whitespace-nowrap sm:px-4 font-condensed text-xs tracking-[0.18em] text-ink-2 uppercase transition-colors hover:border-brand hover:text-brand"
             >
               My orders
+            </Link>
+            <Link
+              to="/measure"
+              className="inline-flex rounded-md border border-white/15 px-3 py-2.5 whitespace-nowrap sm:px-4 font-condensed text-xs tracking-[0.18em] text-ink-2 uppercase transition-colors hover:border-brand hover:text-brand"
+            >
+              Coach login
             </Link>
             <button
               type="button"
               onClick={scrollToOrder}
-              className="inline-flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 font-condensed text-sm tracking-[0.2em] text-white uppercase transition-colors hover:bg-white hover:text-ink"
+              className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2.5 whitespace-nowrap sm:px-5 font-condensed text-sm tracking-[0.2em] text-white uppercase transition-colors hover:bg-white hover:text-ink"
             >
               Start order
             </button>
