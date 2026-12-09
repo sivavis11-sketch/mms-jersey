@@ -42,7 +42,6 @@ function Landing() {
 
   const price = settings ? formatCurrency(Number(settings.unit_price)) : "—";
   const season = settings?.season_label ?? "Season 2026";
-  const sizes = settings?.sizes ?? [];
 
   return (
     <div className="min-h-screen bg-ink font-body text-white">
@@ -51,14 +50,20 @@ function Landing() {
           <>
             <Link
               to="/status"
-              className="inline-flex rounded-md border border-white/15 px-4 py-2.5 font-condensed text-xs tracking-[0.18em] text-ink-2 uppercase transition-colors hover:border-brand hover:text-brand"
+              className="inline-flex rounded-md border border-white/15 px-3 py-2.5 whitespace-nowrap sm:px-4 font-condensed text-xs tracking-[0.18em] text-ink-2 uppercase transition-colors hover:border-brand hover:text-brand"
             >
               My orders
+            </Link>
+            <Link
+              to="/measure"
+              className="inline-flex rounded-md border border-white/15 px-3 py-2.5 whitespace-nowrap sm:px-4 font-condensed text-xs tracking-[0.18em] text-ink-2 uppercase transition-colors hover:border-brand hover:text-brand"
+            >
+              Coach login
             </Link>
             <button
               type="button"
               onClick={scrollToOrder}
-              className="inline-flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 font-condensed text-sm tracking-[0.2em] text-white uppercase transition-colors hover:bg-white hover:text-ink"
+              className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2.5 whitespace-nowrap sm:px-5 font-condensed text-sm tracking-[0.2em] text-white uppercase transition-colors hover:bg-white hover:text-ink"
             >
               Start order
             </button>
@@ -93,9 +98,13 @@ function Landing() {
           <p className="mt-4 font-condensed text-sm tracking-[0.45em] text-white/70 uppercase sm:text-lg">
             Season Order Portal
           </p>
+          <p className="mt-5 max-w-xl text-[15px] text-white/80 sm:text-base">
+            The coach has already set your child's jersey size, number and name. Check it, change
+            the name or number if you like, and pay.
+          </p>
           <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
             <button type="button" onClick={scrollToOrder} className="pill px-8 py-4 text-base">
-              Order your kit
+              Find my child's jersey
             </button>
             <a href="#kit" className="pill pill-ghost px-8 py-4 text-base text-white">
               View kit
@@ -109,20 +118,19 @@ function Landing() {
         <div className="inner grid gap-10 py-14 sm:py-20 lg:grid-cols-[1fr_420px]">
           <div>
             <div className="label mb-3 text-brand">How it works</div>
-            <h2 className="h-lg">Four steps to your kit</h2>
-            <ol className="mt-8 grid gap-4 sm:grid-cols-2">
+            <h2 className="h-lg">Three steps to your kit</h2>
+            <ol className="mt-8 grid gap-4 sm:grid-cols-3">
               {[
                 ["01", "Find your child", "Type the name or admission number."],
                 [
                   "02",
-                  "Jersey details",
-                  "Choose the number and the name to print. The coach sets the size.",
+                  "Check details",
+                  "The coach has set the size, number and name. Change the name or number if needed. The size stays as measured.",
                 ],
-                ["03", "Place order", "Check everything and get your order ID."],
                 [
-                  "04",
+                  "03",
                   "Pay",
-                  "Pay by UPI, QR or bank and upload the screenshot, or pay cash at school.",
+                  "Pay by UPI, QR or bank, upload the screenshot and see Payment successful.",
                 ],
               ].map(([num, title, copy]) => (
                 <li key={num} className="rounded-xl border border-line bg-panel p-5">
@@ -137,7 +145,7 @@ function Landing() {
             <div className="mt-10 flex flex-wrap gap-x-10 gap-y-4">
               {[
                 { value: price, label: "Per jersey" },
-                { value: sizes.length ? String(sizes.length) : "—", label: "Size range" },
+                { value: "Coach", label: "Sets the size" },
                 { value: "2 min", label: "To order" },
               ].map((stat) => (
                 <div key={stat.label} className="flex items-baseline gap-3">
@@ -163,18 +171,12 @@ function Landing() {
               />
             </div>
             <div className="font-condensed text-xs tracking-[0.3em] text-ink-2 uppercase">
-              Available sizes
+              Your child's size
             </div>
-            <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-4">
-              {sizes.map((s) => (
-                <span
-                  key={s}
-                  className="rounded-lg border border-line py-2.5 text-center font-condensed tracking-wide text-white/70"
-                >
-                  {s}
-                </span>
-              ))}
-            </div>
+            <p className="mt-2 text-sm text-ink-2">
+              Measured by the coach. You'll see it, with the number and name, when you find your
+              child.
+            </p>
             <div className="mt-5 flex items-baseline justify-between gap-4 border-t border-line pt-5">
               <span className="font-condensed text-xs tracking-[0.25em] text-ink-2 uppercase">
                 Price
@@ -186,7 +188,7 @@ function Landing() {
               onClick={scrollToOrder}
               className="pill mt-5 w-full py-4 text-base"
             >
-              Order your kit
+              Find my child's jersey
             </button>
           </aside>
         </div>
@@ -196,10 +198,10 @@ function Landing() {
       <section id="order" className="band scroll-mt-2 border-t border-line pb-20">
         <div className="inner pt-14">
           <p className="label text-brand">Jersey order</p>
-          <h2 className="h-lg mt-2">Place your order</h2>
+          <h2 className="h-lg mt-2">Check and pay</h2>
           <p className="mt-3 mb-8 max-w-2xl text-sm text-ink-2">
-            Find your child, choose the jersey details and place the order. Then pay by UPI and
-            upload the screenshot, or pay later. The school checks every payment before confirming.
+            Find your child and check the jersey the coach set up. Change the name or number if
+            needed, then pay by UPI and upload the screenshot.
           </p>
           {loadError ? (
             <p className="card text-bad">
@@ -224,7 +226,7 @@ function Landing() {
       <SiteFooter
         cta={
           <button type="button" onClick={scrollToOrder} className="pill">
-            Order your kit →
+            Find my child's jersey →
           </button>
         }
       />

@@ -146,14 +146,14 @@ export function SiteHeader({ right }: { right?: ReactNode }) {
     <header className="band border-b border-white/8 bg-ink/80">
       <div className="inner flex min-h-16 flex-wrap items-center justify-between gap-3 py-3">
         <Logo />
-        <nav className="flex items-center gap-2">
+        <nav className="flex flex-wrap items-center gap-2">
           {right ?? (
             <>
               <Link to="/status" className={headerLink}>
                 My orders
               </Link>
-              <Link to="/admin" className={`${headerLink} max-sm:hidden`}>
-                Admin
+              <Link to="/measure" className={headerLink}>
+                Coach login
               </Link>
             </>
           )}
@@ -181,13 +181,74 @@ export function SiteFooter({ cta }: { cta?: ReactNode }) {
             © {new Date().getFullYear()} MMS Jersey · Season Order Portal
           </div>
           <Link
-            to="/admin"
+            to="/measure"
             className="font-condensed text-xs tracking-[0.2em] text-ink-2 uppercase hover:text-brand"
           >
-            Admin
+            Coach login
           </Link>
         </div>
       </div>
     </footer>
+  );
+}
+
+/**
+ * The official jersey photo with the child's name and number laid over it, the way the
+ * premium order card shows a jersey.
+ */
+export function JerseyPhotoCard({
+  image,
+  name,
+  number,
+  size,
+  caption,
+  className,
+}: {
+  image: string;
+  name: string;
+  number: string;
+  size?: string | null;
+  caption?: string;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`relative overflow-hidden rounded-xl border border-line bg-ink ${className ?? ""}`}
+    >
+      <img
+        src={image}
+        alt="Official MMS jersey"
+        className="h-56 w-full object-cover sm:h-64"
+        loading="lazy"
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-transparent" />
+      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
+        <div className="min-w-0">
+          <div className="font-condensed text-[11px] font-semibold tracking-[0.24em] text-white/70 uppercase">
+            Name on jersey
+          </div>
+          <div className="truncate font-display text-[clamp(32px,9vw,44px)] leading-none text-brand uppercase">
+            {name || "—"}
+          </div>
+          {caption && <div className="mt-1 text-xs text-white/70">{caption}</div>}
+        </div>
+        <div className="flex flex-none items-end gap-3 text-right">
+          {size && (
+            <div>
+              <div className="font-condensed text-[11px] font-semibold tracking-[0.24em] text-white/70 uppercase">
+                Size
+              </div>
+              <div className="font-display text-3xl leading-none text-white">{size}</div>
+            </div>
+          )}
+          <div>
+            <div className="font-condensed text-[11px] font-semibold tracking-[0.24em] text-white/70 uppercase">
+              No.
+            </div>
+            <div className="font-display text-6xl leading-none text-white">{number || "—"}</div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

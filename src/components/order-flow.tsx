@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { Copy, Download, Search, Upload } from "lucide-react";
+import { Check, Copy, Download, Search, Upload } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { JerseyArt, PillButton, Tag } from "@/components/brand";
+import mmsJersey from "@/assets/mms-jersey.jpg";
+import { JerseyArt, JerseyPhotoCard, PillButton, Tag } from "@/components/brand";
 import { supabase } from "@/integrations/supabase/client";
 import type {
   JerseyOrder,
@@ -26,7 +27,7 @@ import {
   type PaymentMethod,
 } from "@/lib/jersey";
 
-const STEPS = ["Find your child", "Jersey details", "Place order", "Payment"];
+const STEPS = ["Find your child", "Check details", "Pay"];
 const SEARCH_MIN = 3;
 
 export function OrderFlow({ settings }: { settings: JerseySettings }) {
@@ -35,6 +36,8 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
   const [number, setNumber] = useState("");
   const [print, setPrint] = useState("");
   const [size, setSize] = useState<string | null>(null);
+  // Off when the coach already filled in the number and name: the parent just checks them.
+  const [editing, setEditing] = useState(true);
   const [confirmed, setConfirmed] = useState(false);
   // True when the parent chose "Order another set" for a child who already has an order.
   const [newSet, setNewSet] = useState(false);
@@ -64,8 +67,14 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
       setPrint("");
       setSize(null);
     }
-    // The coach sets each child's size; parents can't change it.
+    // The coach sets each child's size; parents can't change it. The coach's number and name
+    // are filled in, and the parent may change them.
     setSize(s.jersey_size ?? null);
+    if (s.id !== student?.id || !number) {
+      setNumber(s.jersey_number != null ? String(s.jersey_number) : "");
+      setPrint(s.print_name ?? "");
+    }
+    setEditing(!(s.jersey_number != null && s.print_name));
     setStudent(s);
     setNewSet(false);
     setConfirmed(false);
@@ -88,9 +97,14 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
       setPlaced(data);
       go(3);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "We couldn't place the order. Please try again.",
-      );
+      const message =
+        err instanceof Error ? err.message : "We couldn't place the order. Please try again.";
+      if (/already taken/i.test(message)) {
+        // Someone else in the team has this number: back to the details to pick another.
+        setEditing(true);
+        go(1);
+      }
+      setError(message);
     } finally {
       setSubmitting(false);
     }
@@ -107,13 +121,16 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
     setPlaced(null);
   }
 
+  // Steps 0, 1 and 3 are shown as 01 Find, 02 Check details, 03 Pay; 4 is the receipt.
+  const shown = step >= 3 ? 2 : step;
+
   return (
     <div>
-      <ol className="mb-6 grid grid-cols-4 gap-3 sm:gap-4">
+      <ol className="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
         {STEPS.map((label, i) => {
-          const reached = step === 4 || i <= step;
+          const reached = step === 4 || i <= shown;
           // Once the order is placed, the earlier steps are done and can't be reopened.
-          const canGoBack = i < step && step < 3;
+          const canGoBack = i < shown && step < 3;
           return (
             <li key={label}>
               <button
@@ -127,7 +144,7 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
                 />
                 <span
                   className={`mt-2 block font-condensed text-[11px] tracking-[0.16em] uppercase sm:text-xs ${
-                    i === step ? "text-brand" : "text-ink-2"
+                    i === shown ? "text-brand" : "text-ink-2"
                   }`}
                 >
                   0{i + 1}
@@ -153,10 +170,10 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
           {step < 4 && (
             <div className="mb-6 flex items-center gap-3">
               <span className="grid size-8 flex-none place-items-center rounded-md bg-brand-soft font-display text-sm text-brand">
-                0{step + 1}
+                0{shown + 1}
               </span>
               <h3 className="font-condensed text-xl font-semibold tracking-[0.15em] uppercase">
-                {STEPS[step]}
+                {STEPS[shown]}
               </h3>
             </div>
           )}
@@ -182,101 +199,100 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
 
           {step === 1 && student && (
             <div>
+              {!editing && (
+                <JerseyPhotoCard
+                  className="mb-4"
+                  image={settings.jersey_image_url || mmsJersey}
+                  name={print}
+                  number={number}
+                  size={size}
+                  caption="Filled in by the coach"
+                />
+              )}
               <dl className="mb-5 grid grid-cols-2 gap-2">
                 <div className="col-span-2">
                   <Fact label="Student" value={student.full_name} />
                 </div>
                 <Fact label="Admission no." value={student.admission_no ?? "—"} />
                 <Fact label="Grade" value={gradeLabel(student.class_name)} />
+                {student.team && (
+                  <div className="col-span-2">
+                    <Fact label="Team" value={student.team} />
+                  </div>
+                )}
               </dl>
+              {student.has_jersey && (
+                <p className="-mt-2 mb-5 text-sm text-ink-2">
+                  {student.full_name.split(" ")[0]} already has a jersey. Order here only if a new
+                  one is needed.
+                </p>
+              )}
               {newSet && (
                 <p className="-mt-2 mb-5 text-sm text-ink-2">
                   <Tag tone="info">Extra set</Tag> This is a new order, next to{" "}
                   {student.full_name.split(" ")[0]}'s earlier one.
                 </p>
               )}
-              <div className="grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
-                <label className="grid gap-2">
-                  <span className="label text-ink-2">Jersey no.</span>
-                  <input
-                    id="jersey-number"
-                    value={number}
-                    onChange={(e) => setNumber(e.target.value.replace(/\D/g, "").slice(0, 2))}
-                    inputMode="numeric"
-                    placeholder="0–99"
-                    className="field-input font-display text-2xl"
-                  />
-                </label>
-                <label className="grid gap-2">
-                  <span className="label text-ink-2">Name to print</span>
-                  <input
-                    id="print-name"
-                    value={print}
-                    onChange={(e) =>
-                      setPrint(
-                        e.target.value
-                          .toUpperCase()
-                          .replace(/[^A-Z .'-]/g, "")
-                          .slice(0, 12),
-                      )
-                    }
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    placeholder={student.full_name.split(" ")[0]?.slice(0, 12)}
-                    className="field-input font-display text-2xl tracking-wide"
-                  />
-                </label>
-              </div>
-              <p className="mt-2 text-[12.5px] text-ink-3">
-                Number from 0 to 99. Name up to 12 letters, printed in capitals.
-              </p>
+              {editing ? (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
+                    <label className="grid gap-2">
+                      <span className="label text-ink-2">Jersey no.</span>
+                      <input
+                        id="jersey-number"
+                        value={number}
+                        onChange={(e) => setNumber(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                        inputMode="numeric"
+                        placeholder="0–99"
+                        className="field-input font-display text-2xl"
+                      />
+                    </label>
+                    <label className="grid gap-2">
+                      <span className="label text-ink-2">Name to print</span>
+                      <input
+                        id="print-name"
+                        value={print}
+                        onChange={(e) =>
+                          setPrint(
+                            e.target.value
+                              .toUpperCase()
+                              .replace(/[^A-Z .'-]/g, "")
+                              .slice(0, 12),
+                          )
+                        }
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        placeholder={student.full_name.split(" ")[0]?.slice(0, 12)}
+                        className="field-input font-display text-2xl tracking-wide"
+                      />
+                    </label>
+                  </div>
+                  <p className="mt-2 text-[12.5px] text-ink-3">
+                    Number from 0 to 99. Name up to 12 letters, printed in capitals.
+                    {student.team ? ` Each number is used once in ${student.team}.` : ""}
+                  </p>
+                </>
+              ) : (
+                <div className="grid gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(true)}
+                    className="pill pill-ghost"
+                  >
+                    Edit name or number
+                  </button>
+                </div>
+              )}
               <CoachSize size={size} />
               <Actions onBack={() => go(0)}>
-                <PillButton type="button" disabled={!detailsOk} onClick={() => go(2)}>
-                  Continue
-                </PillButton>
-              </Actions>
-            </div>
-          )}
-
-          {step === 2 && student && (
-            <div>
-              <p className="-mt-2 mb-5 text-sm text-ink-2">
-                Check everything once more. It is printed exactly like this.
-              </p>
-              <dl>
-                <ReceiptLine label="Student" value={student.full_name} />
-                <ReceiptLine
-                  label="Adm. no. · Grade"
-                  value={`${student.admission_no ?? "—"} · ${gradeLabel(student.class_name)}`}
-                />
-                <ReceiptLine
-                  label="Jersey"
-                  value={`No. ${number} · "${print.trim()}" · Size ${size}`}
-                />
-                <ReceiptLine label="Price" value={formatCurrency(amount)} />
-                {newSet && <ReceiptLine label="Order" value="Extra set (new order)" />}
-              </dl>
-              <label className="mt-5 flex items-start gap-2.5 rounded-lg border border-brand/30 bg-brand-soft p-4 text-sm">
-                <input
-                  type="checkbox"
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                  className="mt-0.5 size-[18px] flex-none accent-[var(--orange)]"
-                />
-                The number and name are correct.
-              </label>
-              <p className="mt-3 text-[12.5px] text-ink-3">
-                Next you'll see how to pay. You can also pay later from "My orders", or in cash at
-                the school office.
-              </p>
-              <Actions onBack={() => go(1)}>
                 <PillButton
                   type="button"
-                  disabled={!confirmed || submitting}
+                  disabled={!detailsOk || submitting}
                   onClick={() => void placeOrder()}
                 >
-                  {submitting ? "Placing order…" : "Place order"}
+                  {submitting
+                    ? "Saving…"
+                    : `${editing ? "Save" : "Looks good"} · Pay ${formatCurrency(amount)}`}
                 </PillButton>
               </Actions>
             </div>
@@ -295,7 +311,13 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
             />
           )}
 
-          {step === 4 && placed && <PlacedReceipt order={placed} onRestart={restart} />}
+          {step === 4 && placed && (
+            <PlacedReceipt
+              order={placed}
+              image={settings.jersey_image_url || mmsJersey}
+              onRestart={restart}
+            />
+          )}
         </div>
 
         <aside
@@ -512,35 +534,85 @@ export function PaymentPanel({
  * The "order placed" card: a white top with the child's name and the jersey number, size
  * and amount (shown only here), then the payment state and the order ID.
  */
-function PlacedReceipt({ order, onRestart }: { order: JerseyOrder; onRestart: () => void }) {
+function PlacedReceipt({
+  order,
+  image,
+  onRestart,
+}: {
+  order: JerseyOrder;
+  image: string;
+  onRestart: () => void;
+}) {
   const first = order.player_name.split(" ")[0];
   const paid = order.payment_status === "submitted" || order.payment_status === "verified";
   return (
     <div>
       <div className="bg-white px-5 pt-5 pb-5 text-ink sm:px-8 sm:pt-7">
-        <div className="font-condensed text-xs font-bold tracking-[0.3em] text-black/55 uppercase">
-          Order placed for
-        </div>
-        <h3 className="mt-1 font-display text-[clamp(36px,9vw,52px)] leading-none text-brand uppercase">
-          {order.player_name}
-        </h3>
-        {order.print_name && (
-          <div className="mt-1.5 font-condensed text-[13px] font-semibold tracking-[0.14em] text-black/55 uppercase">
-            Name on jersey: {order.print_name}
+        {paid && (
+          <div className="mb-4 text-center">
+            <span className="mx-auto grid size-16 place-items-center rounded-full bg-[#22c55e] text-white">
+              <Check className="size-9" strokeWidth={3} />
+            </span>
+            <div className="mt-2 font-display text-3xl leading-none uppercase">
+              Payment successful
+            </div>
+            <JerseyPhotoCard
+              className="mt-4 text-left text-white"
+              image={image}
+              name={order.print_name ?? ""}
+              number={order.jersey_number != null ? String(order.jersey_number) : ""}
+              size={order.jersey_size}
+            />
           </div>
         )}
-        <dl className="mt-4 grid grid-cols-3 gap-2">
-          <PlacedBox
-            label="Number"
-            value={order.jersey_number != null ? String(order.jersey_number) : "—"}
-          />
-          <PlacedBox label="Size" value={order.jersey_size} />
-          <PlacedBox label="Amount" value={formatCurrency(Number(order.amount))} />
-        </dl>
+        {paid ? (
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-condensed text-xs font-bold tracking-[0.3em] text-black/55 uppercase">
+                Jersey for
+              </div>
+              <div className="truncate font-display text-3xl leading-none uppercase">
+                {order.player_name}
+              </div>
+            </div>
+            <div className="flex-none text-right">
+              <div className="font-condensed text-xs font-bold tracking-[0.3em] text-black/55 uppercase">
+                Paid
+              </div>
+              <div className="font-display text-3xl leading-none text-brand">
+                {formatCurrency(Number(order.amount))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="font-condensed text-xs font-bold tracking-[0.3em] text-black/55 uppercase">
+              Order placed for
+            </div>
+            <h3 className="mt-1 font-display text-[clamp(36px,9vw,52px)] leading-none text-brand uppercase">
+              {order.player_name}
+            </h3>
+            {order.print_name && (
+              <div className="mt-1.5 font-condensed text-[13px] font-semibold tracking-[0.14em] text-black/55 uppercase">
+                Name on jersey: {order.print_name}
+              </div>
+            )}
+            <dl className="mt-4 grid grid-cols-3 gap-2">
+              <PlacedBox
+                label="Number"
+                value={order.jersey_number != null ? String(order.jersey_number) : "—"}
+              />
+              <PlacedBox label="Size" value={order.jersey_size} />
+              <PlacedBox label="Amount" value={formatCurrency(Number(order.amount))} />
+            </dl>
+          </>
+        )}
       </div>
       <div className="p-6 sm:p-8">
-        <PaymentState order={order} />
-        <h3 className="h-md mt-5">{paid ? "Thank you!" : `${first}'s order is saved`}</h3>
+        {!paid && <PaymentState order={order} />}
+        <h3 className={`h-md ${paid ? "" : "mt-5"}`}>
+          {paid ? "Thank you!" : `${first}'s order is saved`}
+        </h3>
         <p className="mt-2 text-sm text-ink-2">
           {paid
             ? `${first}'s jersey is ordered. The school checks your payment and confirms it.`

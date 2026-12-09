@@ -38,6 +38,30 @@ export type StudentMatch = {
   last_jersey_size: string | null;
   /** The size the coach set from the child's chest size. Null until the coach sets it. */
   jersey_size: string | null;
+  /** The number and name the coach filled in (parents may change them). */
+  jersey_number: number | null;
+  print_name: string | null;
+  /** e.g. "U12 A". A number is used only once inside a team. */
+  team: string | null;
+  /** True when the child already owns a jersey. */
+  has_jersey: boolean;
+};
+
+/** A player as the coach sees them on the measuring page (opened with the coach PIN). */
+export type CoachPlayer = {
+  id: string;
+  full_name: string;
+  class_name: string | null;
+  admission_no: string | null;
+  jersey_number: number | null;
+  print_name: string | null;
+  jersey_size: string | null;
+  chest_in: number | null;
+  is_active: boolean;
+  is_football: boolean;
+  team: string | null;
+  has_jersey: boolean;
+  order_state: OrderState;
 };
 
 export type AdminPlayer = {
@@ -139,6 +163,25 @@ export type Database = {
       jersey_admin_set_chest: Fn<
         { p_id: string; p_chest_in: number | null },
         { id: string; chest_in: number | null; jersey_size: string | null }
+      >;
+      jersey_coach_check_pin: Fn<{ p_pin: string }, "ok" | "wrong" | "locked">;
+      jersey_coach_list_players: Fn<{ p_pin: string }, CoachPlayer[]>;
+      jersey_coach_save_player: Fn<
+        {
+          p_pin: string;
+          p_id: string;
+          p_chest_in: number | null;
+          p_jersey_number: number | null;
+          p_print_name: string | null;
+        },
+        {
+          id?: string;
+          chest_in?: number | null;
+          jersey_size?: string | null;
+          jersey_number?: number | null;
+          print_name?: string | null;
+          error?: string;
+        }
       >;
       jersey_admin_import_players: Fn<{ p_rows: Json }, number>;
       jersey_admin_delete_player: Fn<{ p_id: string }, undefined>;
