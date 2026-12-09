@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { CheckCircle2, Minus, Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
+import mmsJersey from "@/assets/mms-jersey.jpg";
 import { Logo, Tag } from "@/components/brand";
 import { SizeGuideTable } from "@/components/size-guide";
 import { supabase } from "@/integrations/supabase/client";
@@ -231,8 +232,17 @@ function MeasurePage() {
             if (pinInput) void unlock(pinInput);
           }}
         >
+          <div
+            className="relative overflow-hidden rounded-t-[13px]"
+            style={{ margin: "calc(-1 * clamp(20px, 3vw, 32px))", marginBottom: 0 }}
+          >
+            <img src={mmsJersey} alt="Official MMS jersey" className="h-44 w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-panel via-panel/40 to-transparent" />
+          </div>
           <h1 className="h-md">Coach</h1>
-          <p className="text-sm text-ink-2">Enter the coach PIN to measure players.</p>
+          <p className="text-sm text-ink-2">
+            Enter the coach PIN to measure players and set their number and name.
+          </p>
           <input
             aria-label="Coach PIN"
             value={pinInput}

@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { Check, Copy, Download, Search, Upload } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { JerseyArt, PillButton, Tag } from "@/components/brand";
+import mmsJersey from "@/assets/mms-jersey.jpg";
+import { JerseyArt, JerseyPhotoCard, PillButton, Tag } from "@/components/brand";
 import { supabase } from "@/integrations/supabase/client";
 import type {
   JerseyOrder,
@@ -195,6 +196,16 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
 
           {step === 1 && student && (
             <div>
+              {!editing && (
+                <JerseyPhotoCard
+                  className="mb-4"
+                  image={settings.jersey_image_url || mmsJersey}
+                  name={print}
+                  number={number}
+                  size={size}
+                  caption="Filled in by the coach"
+                />
+              )}
               <dl className="mb-5 grid grid-cols-2 gap-2">
                 <div className="col-span-2">
                   <Fact label="Student" value={student.full_name} />
@@ -260,17 +271,6 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
                 </>
               ) : (
                 <div className="grid gap-3">
-                  <div className="rounded-xl bg-white p-4 text-ink">
-                    <div className="font-condensed text-xs font-bold tracking-[0.2em] text-black/55 uppercase">
-                      Name on jersey
-                    </div>
-                    <div className="font-display text-4xl leading-none text-brand uppercase">
-                      {print}
-                    </div>
-                    <div className="mt-1 text-sm text-black/60">
-                      No. <b className="text-ink">{number}</b> · filled in by the coach
-                    </div>
-                  </div>
                   <button
                     type="button"
                     onClick={() => setEditing(true)}
@@ -345,7 +345,13 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
             />
           )}
 
-          {step === 4 && placed && <PlacedReceipt order={placed} onRestart={restart} />}
+          {step === 4 && placed && (
+            <PlacedReceipt
+              order={placed}
+              image={settings.jersey_image_url || mmsJersey}
+              onRestart={restart}
+            />
+          )}
         </div>
 
         <aside
@@ -562,7 +568,15 @@ export function PaymentPanel({
  * The "order placed" card: a white top with the child's name and the jersey number, size
  * and amount (shown only here), then the payment state and the order ID.
  */
-function PlacedReceipt({ order, onRestart }: { order: JerseyOrder; onRestart: () => void }) {
+function PlacedReceipt({
+  order,
+  image,
+  onRestart,
+}: {
+  order: JerseyOrder;
+  image: string;
+  onRestart: () => void;
+}) {
   const first = order.player_name.split(" ")[0];
   const paid = order.payment_status === "submitted" || order.payment_status === "verified";
   return (
@@ -576,31 +590,63 @@ function PlacedReceipt({ order, onRestart }: { order: JerseyOrder; onRestart: ()
             <div className="mt-2 font-display text-3xl leading-none uppercase">
               Payment successful
             </div>
+            <JerseyPhotoCard
+              className="mt-4 text-left text-white"
+              image={image}
+              name={order.print_name ?? ""}
+              number={order.jersey_number != null ? String(order.jersey_number) : ""}
+              size={order.jersey_size}
+            />
           </div>
         )}
-        <div className="font-condensed text-xs font-bold tracking-[0.3em] text-black/55 uppercase">
-          {paid ? "Jersey for" : "Order placed for"}
-        </div>
-        <h3 className="mt-1 font-display text-[clamp(36px,9vw,52px)] leading-none text-brand uppercase">
-          {order.player_name}
-        </h3>
-        {order.print_name && (
-          <div className="mt-1.5 font-condensed text-[13px] font-semibold tracking-[0.14em] text-black/55 uppercase">
-            Name on jersey: {order.print_name}
+        {paid ? (
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-condensed text-xs font-bold tracking-[0.3em] text-black/55 uppercase">
+                Jersey for
+              </div>
+              <div className="truncate font-display text-3xl leading-none uppercase">
+                {order.player_name}
+              </div>
+            </div>
+            <div className="flex-none text-right">
+              <div className="font-condensed text-xs font-bold tracking-[0.3em] text-black/55 uppercase">
+                Paid
+              </div>
+              <div className="font-display text-3xl leading-none text-brand">
+                {formatCurrency(Number(order.amount))}
+              </div>
+            </div>
           </div>
+        ) : (
+          <>
+            <div className="font-condensed text-xs font-bold tracking-[0.3em] text-black/55 uppercase">
+              Order placed for
+            </div>
+            <h3 className="mt-1 font-display text-[clamp(36px,9vw,52px)] leading-none text-brand uppercase">
+              {order.player_name}
+            </h3>
+            {order.print_name && (
+              <div className="mt-1.5 font-condensed text-[13px] font-semibold tracking-[0.14em] text-black/55 uppercase">
+                Name on jersey: {order.print_name}
+              </div>
+            )}
+            <dl className="mt-4 grid grid-cols-3 gap-2">
+              <PlacedBox
+                label="Number"
+                value={order.jersey_number != null ? String(order.jersey_number) : "—"}
+              />
+              <PlacedBox label="Size" value={order.jersey_size} />
+              <PlacedBox label="Amount" value={formatCurrency(Number(order.amount))} />
+            </dl>
+          </>
         )}
-        <dl className="mt-4 grid grid-cols-3 gap-2">
-          <PlacedBox
-            label="Number"
-            value={order.jersey_number != null ? String(order.jersey_number) : "—"}
-          />
-          <PlacedBox label="Size" value={order.jersey_size} />
-          <PlacedBox label="Amount" value={formatCurrency(Number(order.amount))} />
-        </dl>
       </div>
       <div className="p-6 sm:p-8">
-        <PaymentState order={order} />
-        <h3 className="h-md mt-5">{paid ? "Thank you!" : `${first}'s order is saved`}</h3>
+        {!paid && <PaymentState order={order} />}
+        <h3 className={`h-md ${paid ? "" : "mt-5"}`}>
+          {paid ? "Thank you!" : `${first}'s order is saved`}
+        </h3>
         <p className="mt-2 text-sm text-ink-2">
           {paid
             ? `${first}'s jersey is ordered. The school checks your payment and confirms it.`
