@@ -27,7 +27,7 @@ import {
   type PaymentMethod,
 } from "@/lib/jersey";
 
-const STEPS = ["Find your child", "Check details", "Place order", "Payment"];
+const STEPS = ["Find your child", "Check details", "Pay"];
 const SEARCH_MIN = 3;
 
 export function OrderFlow({ settings }: { settings: JerseySettings }) {
@@ -121,13 +121,16 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
     setPlaced(null);
   }
 
+  // Steps 0, 1 and 3 are shown as 01 Find, 02 Check details, 03 Pay; 4 is the receipt.
+  const shown = step >= 3 ? 2 : step;
+
   return (
     <div>
-      <ol className="mb-6 grid grid-cols-4 gap-3 sm:gap-4">
+      <ol className="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
         {STEPS.map((label, i) => {
-          const reached = step === 4 || i <= step;
+          const reached = step === 4 || i <= shown;
           // Once the order is placed, the earlier steps are done and can't be reopened.
-          const canGoBack = i < step && step < 3;
+          const canGoBack = i < shown && step < 3;
           return (
             <li key={label}>
               <button
@@ -141,7 +144,7 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
                 />
                 <span
                   className={`mt-2 block font-condensed text-[11px] tracking-[0.16em] uppercase sm:text-xs ${
-                    i === step ? "text-brand" : "text-ink-2"
+                    i === shown ? "text-brand" : "text-ink-2"
                   }`}
                 >
                   0{i + 1}
@@ -167,10 +170,10 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
           {step < 4 && (
             <div className="mb-6 flex items-center gap-3">
               <span className="grid size-8 flex-none place-items-center rounded-md bg-brand-soft font-display text-sm text-brand">
-                0{step + 1}
+                0{shown + 1}
               </span>
               <h3 className="font-condensed text-xl font-semibold tracking-[0.15em] uppercase">
-                {STEPS[step]}
+                {STEPS[shown]}
               </h3>
             </div>
           )}
@@ -282,51 +285,14 @@ export function OrderFlow({ settings }: { settings: JerseySettings }) {
               )}
               <CoachSize size={size} />
               <Actions onBack={() => go(0)}>
-                <PillButton type="button" disabled={!detailsOk} onClick={() => go(2)}>
-                  {editing ? "Continue" : "Looks good"}
-                </PillButton>
-              </Actions>
-            </div>
-          )}
-
-          {step === 2 && student && (
-            <div>
-              <p className="-mt-2 mb-5 text-sm text-ink-2">
-                Check everything once more. It is printed exactly like this.
-              </p>
-              <dl>
-                <ReceiptLine label="Student" value={student.full_name} />
-                <ReceiptLine
-                  label="Adm. no. · Grade"
-                  value={`${student.admission_no ?? "—"} · ${gradeLabel(student.class_name)}`}
-                />
-                <ReceiptLine
-                  label="Jersey"
-                  value={`No. ${number} · "${print.trim()}" · Size ${size}`}
-                />
-                <ReceiptLine label="Price" value={formatCurrency(amount)} />
-                {newSet && <ReceiptLine label="Order" value="Extra set (new order)" />}
-              </dl>
-              <label className="mt-5 flex items-start gap-2.5 rounded-lg border border-brand/30 bg-brand-soft p-4 text-sm">
-                <input
-                  type="checkbox"
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                  className="mt-0.5 size-[18px] flex-none accent-[var(--orange)]"
-                />
-                The number and name are correct.
-              </label>
-              <p className="mt-3 text-[12.5px] text-ink-3">
-                Next you'll see how to pay. You can also pay later from "My orders", or in cash at
-                the school office.
-              </p>
-              <Actions onBack={() => go(1)}>
                 <PillButton
                   type="button"
-                  disabled={!confirmed || submitting}
+                  disabled={!detailsOk || submitting}
                   onClick={() => void placeOrder()}
                 >
-                  {submitting ? "Placing order…" : "Place order"}
+                  {submitting
+                    ? "Saving…"
+                    : `${editing ? "Save" : "Looks good"} · Pay ${formatCurrency(amount)}`}
                 </PillButton>
               </Actions>
             </div>
